@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perplexity Explorer</title>
+  <style>
+    :root { color-scheme: light; --ink:#20243a; --muted:#687087; --blue:#4263eb; --purple:#7950f2; --line:#e7e9f2; --bg:#f6f7fc; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(ellipse at 50% -15%,#e9eaff 0,transparent 42%),var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { width:min(900px, calc(100% - 32px)); margin:52px auto 80px; }
+    h1 { font-size:clamp(2.35rem,6vw,3.65rem); line-height:1.04; margin:0 0 13px; letter-spacing:-.055em; }
+    h2 { font-size:1.28rem; margin:0 0 14px; letter-spacing:-.025em; }
+    h3 { font-size:1rem; margin:20px 0 8px; }
+    p { color:var(--muted); margin:0 0 16px; }
+    .intro { margin-bottom:30px; }
+    .eyebrow { display:inline-flex; align-items:center; gap:8px; padding:6px 11px; margin-bottom:14px; color:#5341ad; background:#fff; border:1px solid #e4defc; border-radius:999px; font-size:.8rem; font-weight:750; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 3px 12px #483ca10d; }
+    .eyebrow::before { content:""; width:8px; height:8px; border-radius:50%; background:linear-gradient(135deg,var(--blue),var(--purple)); }
+    .intro p { font-size:1.08rem; max-width:620px; }
+    .card { position:relative; background:#fff; border:1px solid #e5e7f0; border-radius:20px; padding:26px; margin:18px 0; box-shadow:0 12px 34px #26316a0b,0 2px 5px #26316a06; transition:box-shadow .2s,border-color .2s,transform .2s; }
+    .card:hover { border-color:#d9dcf0; box-shadow:0 16px 38px #26316a12,0 3px 8px #26316a08; transform:translateY(-1px); }
+    .card > p { font-size:.94rem; }
+    .controls,.samples,.presets { display:flex; flex-wrap:wrap; gap:9px; align-items:center; }
+    textarea,input { font:inherit; color:var(--ink); border:1px solid #dfe2ee; border-radius:12px; padding:12px 14px; background:#fff; transition:border-color .15s,box-shadow .15s; }
+    textarea { width:100%; min-height:112px; resize:vertical; margin:5px 0 13px; line-height:1.6; box-shadow:inset 0 1px 3px #20243a08; }
+    textarea:focus,input:focus { border-color:#8d7bf2; box-shadow:0 0 0 4px #7950f21a; }
+    button { font:650 .94rem system-ui,sans-serif; color:#fff; border:0; border-radius:11px; padding:11px 16px; cursor:pointer; background:linear-gradient(110deg,var(--blue),var(--purple)); box-shadow:0 4px 10px #604de52b; transition:transform .15s,box-shadow .15s,filter .15s; }
+    button:hover { filter:brightness(1.04); transform:translateY(-1px); box-shadow:0 6px 14px #604de536; }
+    button:active { transform:translateY(0); }
+    button:focus-visible,input:focus-visible,textarea:focus-visible { outline:3px solid #4263eb44; outline-offset:2px; }
+    button:disabled { opacity:.65; cursor:wait; }
+    .samples button,.presets button,.remove { color:#525a73; border:1px solid #e5e7f0; background:#fff; font-weight:600; box-shadow:none; }
+    .samples button:hover,.presets button:hover,.remove:hover { color:#4d3db7; border-color:#cfc8fa; background:#faf9ff; box-shadow:none; }
+    .controls { margin-top:16px; }
+    #calculate { padding:12px 19px; }
+    .status { display:inline-flex; align-items:center; gap:8px; min-height:42px; color:var(--muted); margin-left:5px; padding:0 8px; font-size:.9rem; }
+    .status::before { content:""; width:8px; height:8px; border-radius:50%; background:#adb3c4; }
+    .status.ready::before { background:#2da66d; box-shadow:0 0 0 4px #2da66d1c; }
+    .status.loading::before { background:#e39b20; box-shadow:0 0 0 4px #e39b201c; animation:pulse 1s infinite alternate; }
+    .status.error-state::before { background:#d64545; box-shadow:0 0 0 4px #d645451c; }
+    @keyframes pulse { to { opacity:.4; } }
+    .error { margin-top:12px; padding:11px 13px; border:1px solid #ffc9c9; border-radius:10px; background:#fff1f1; color:#b42318; }
+    [hidden] { display:none !important; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums; }
+    th,td { padding:10px 12px; border-bottom:1px solid var(--line); }
+    th { color:var(--muted); font-size:.84rem; font-weight:650; }
+    td.num,th.num { text-align:right; }
+    code.token { white-space:pre-wrap; font: .94rem ui-monospace,SFMono-Regular,Menlo,monospace; color:#344078; }
+    .steps { display:grid; gap:9px; margin-top:16px; }
+    .step { padding:13px 15px; background:#f8f9fd; border:1px solid #eceef5; border-radius:12px; color:#4c536a; overflow-wrap:anywhere; }
+    .result { color:#3f49c9; font-size:clamp(1.8rem,5vw,2.5rem); font-weight:780; letter-spacing:-.045em; padding:7px 2px 0; }
+    .bars { display:grid; gap:10px; }
+    .bar-row { display:grid; grid-template-columns:minmax(95px, 1fr) minmax(120px,4fr) 72px; gap:12px; align-items:center; }
+    .bar-token { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .track { height:13px; border-radius:99px; background:#eef0f7; overflow:hidden; }
+    .fill { height:100%; width:0; background:linear-gradient(90deg,#7c5cff,#4263eb); border-radius:inherit; }
+    .bar-row.top .fill { background:linear-gradient(90deg,#ffbd4a,#f08c00); }
+    .bar-row.top .bar-token { font-weight:750; }
+    .percent { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .sim-row { display:grid; grid-template-columns:1fr minmax(120px,220px) auto; gap:9px; margin:10px 0; }
+    .sim-row input { width:100%; }
+    .tag { display:inline-block; color:#6348c8; background:#f3efff; border:1px solid #e7defe; border-radius:999px; padding:4px 10px; font-size:.72rem; font-weight:750; letter-spacing:.01em; vertical-align:middle; white-space:nowrap; }
+    .presets { margin:16px 0 19px; }
+    #add-token { color:#5946c7; border:1px dashed #c9c2f4; background:#faf9ff; box-shadow:none; }
+    #add-token:hover { background:#f2efff; }
+    #model-results .empty,#next-results.empty { padding:20px; border:1px dashed #dfe2ee; border-radius:13px; background:#fafbfe; }
+    table { border:1px solid #eceef5; border-radius:12px; overflow:hidden; }
+    thead { background:#f8f9fd; }
+    .empty { color:var(--muted); padding:18px 4px; }
+    @media(max-width:620px) { main{margin-top:30px}.card{padding:19px;border-radius:17px}.status{margin:8px 0 0;display:flex}.bar-row{grid-template-columns:minmax(70px,1fr) minmax(60px,2fr) 62px;gap:8px}.sim-row{grid-template-columns:1fr auto}.sim-row .prob{grid-column:1}.sim-row .remove{grid-column:2;grid-row:1 / span 2}.tag{margin-top:8px} }
+    @media(prefers-reduced-motion:reduce) { *,*::before,*::after{scroll-behavior:auto!important;transition:none!important} }
+
+    /* Vice City inspired colors, glowing accents, and a sunset skyline. */
+    :root { --ink:#271b3b; --muted:#70677f; --blue:#6556f5; --purple:#d83ca5; --line:#eee5f0; --bg:#fff8f8; }
+    html { scroll-behavior:smooth; scroll-padding-top:24px; }
+    body { background:radial-gradient(ellipse at 85% 5%,#ffe1ec 0,transparent 30%),radial-gradient(ellipse at 5% 32%,#f3eaff 0,transparent 28%),#fff8f8; }
+    main { width:min(940px,calc(100% - 36px)); margin:36px auto 76px; }
+    .intro { position:relative; isolation:isolate; overflow:hidden; min-height:270px; padding:38px 40px; margin-bottom:26px; border:1px solid #3d315e; border-radius:26px; color:#fff; background:linear-gradient(112deg,#201a3c 0%,#43234d 56%,#873d72 100%); box-shadow:0 22px 55px #52346b30; }
+    .intro::before { content:""; position:absolute; z-index:-1; width:220px; aspect-ratio:1; right:78px; top:21px; border-radius:50%; opacity:.95; background:repeating-linear-gradient(to bottom,#ffd37b 0 13px,#ff9a83 13px 21px,transparent 21px 28px); filter:drop-shadow(0 0 35px #ff8a9b88); animation:sunset-float 7s ease-in-out infinite; }
+    .intro::after { content:""; position:absolute; z-index:-1; right:0; bottom:0; width:54%; height:102px; opacity:.82; background:linear-gradient(0deg,#19172f 0 62%,transparent 62%),linear-gradient(90deg,transparent 0 3%,#211a38 3% 12%,transparent 12% 16%,#211a38 16% 28%,transparent 28% 33%,#211a38 33% 43%,transparent 43% 48%,#211a38 48% 62%,transparent 62% 67%,#211a38 67% 78%,transparent 78% 83%,#211a38 83% 96%,transparent 96%); clip-path:polygon(0 42%,10% 42%,10% 12%,22% 12%,22% 33%,34% 33%,34% 0,46% 0,46% 28%,57% 28%,57% 9%,68% 9%,68% 37%,79% 37%,79% 15%,91% 15%,91% 44%,100% 44%,100% 100%,0 100%); }
+    .eyebrow { position:relative; z-index:1; color:#ffd7ee; background:#ffffff12; border-color:#ffffff30; box-shadow:none; letter-spacing:.11em; }
+    .eyebrow::before { background:linear-gradient(135deg,#ffcc73,#fb68b1); box-shadow:0 0 12px #ff86ce; }
+    h1 { position:relative; z-index:1; max-width:610px; color:#fff; font-size:clamp(2.6rem,7vw,4.4rem); text-shadow:0 4px 22px #ef5aa044; }
+    .intro p { position:relative; z-index:1; max-width:490px; color:#f2dff1; font-size:1.05rem; }
+    .hero-links { position:relative; z-index:2; display:flex; gap:9px; flex-wrap:wrap; margin-top:22px; }
+    .hero-links a { display:inline-flex; align-items:center; gap:7px; color:#fff; text-decoration:none; font-size:.82rem; font-weight:700; padding:8px 12px; border:1px solid #ffffff37; border-radius:999px; background:#ffffff12; backdrop-filter:blur(8px); transition:background .18s,transform .18s; }
+    .hero-links a:hover { background:#ffffff26; transform:translateY(-2px); }
+    .card { border-color:#f0e6ef; border-radius:18px; background:#fff; box-shadow:0 10px 30px #4023520b,0 2px 6px #40235208; }
+    .card::before { content:""; position:absolute; top:18px; bottom:18px; left:0; width:3px; border-radius:0 5px 5px 0; background:linear-gradient(#f65fa7,#7363fa); opacity:.65; }
+    .card:hover { border-color:#e8d6e8; box-shadow:0 16px 38px #642c680f,0 4px 10px #4023520a; }
+    h2 { color:#322344; }
+    h2::first-letter { color:#cf3c9c; }
+    textarea,input { border-color:#e5dce9; border-radius:12px; background:#fffdfd; }
+    textarea:focus,input:focus { border-color:#cf65bd; box-shadow:0 0 0 4px #d54bb21b; }
+    button { background:linear-gradient(110deg,#6159f5,#d23caa); box-shadow:0 5px 13px #9b3fa72b; }
+    button:hover { box-shadow:0 8px 18px #9b3fa740; }
+    button:focus-visible,input:focus-visible,textarea:focus-visible { outline-color:#ce5caf66; }
+    .samples button,.presets button,.remove { transition:all .18s ease; }
+    .samples button.selected,.presets button.selected { color:#64224f; border-color:#e49acb; background:#fff0f8; box-shadow:inset 0 0 0 1px #f1c4df; }
+    .status.ready::before { background:#42c58a; box-shadow:0 0 0 4px #42c58a25,0 0 12px #42c58a; }
+    .status.loading::before { background:#ffd064; box-shadow:0 0 0 4px #ffd0642c,0 0 12px #ffd064; }
+    .status.error-state::before { background:#ff6a85; box-shadow:0 0 0 4px #ff6a852b; }
+    .step { border-color:#f0e5f1; background:linear-gradient(110deg,#fff8fc,#faf8ff); }
+    .result { color:#a62d93; }
+    .fill { background:linear-gradient(90deg,#d344ae,#6359f5); box-shadow:0 0 12px #a54bcc66; transition:width .65s cubic-bezier(.2,.7,.2,1); }
+    .bar-row.top .fill { background:linear-gradient(90deg,#ffcc68,#ff7a91); box-shadow:0 0 14px #ff9c6980; }
+    .bar-row.top { padding:8px 10px; margin:-8px -10px; border-radius:12px; background:#fff7ed; }
+    .track { height:12px; background:#f1ebf4; }
+    .tag { color:#a42c82; background:#fff0f8; border-color:#f5d5e8; }
+    #add-token { color:#a42c82; border-color:#dfa1ce; background:#fff8fc; }
+    #add-token:hover { background:#fff0f8; }
+    .error { border-color:#ffc6ce; background:#fff3f4; color:#a32642; }
+    @keyframes sunset-float { 50% { transform:translateY(-8px); } }
+    @media(max-width:620px) { main{width:min(100% - 24px,940px);margin-top:18px}.intro{min-height:310px;padding:27px 23px;border-radius:21px}.intro::before{width:160px;right:18px;top:126px;opacity:.56}.intro::after{width:78%;height:78px}.hero-links{margin-top:16px}.card::before{top:15px;bottom:15px} }
+    /* Make the outputs scan well, even on a narrow screen. */
+    .token-note { display:flex; align-items:center; gap:8px; margin:0 0 10px; color:#766b80; font-size:.8rem; }
+    .token-note .space-mark { display:inline-grid; place-items:center; min-width:25px; height:25px; padding:0 6px; border:1px solid #ecc5df; border-radius:7px; color:#a83282; background:#fff0f8; font:800 .66rem system-ui,sans-serif; letter-spacing:.04em; }
+    .inline-space { display:inline-block; margin-right:2px; padding:0 3px; border:1px solid #f1cce3; border-radius:4px; color:#a83282; background:#fff0f8; font-weight:800; }
+    .table-wrap { border:1px solid #f0e6f0; border-radius:13px; background:#fff; }
+    table { border:0; border-radius:13px; }
+    table { min-width:650px; }
+    th { padding-top:12px; padding-bottom:12px; }
+    tbody tr:last-child td { border-bottom:0; }
+    tbody tr:hover { background:#fff9fc; }
+    .steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .step { font-size:.92rem; }
+    .steps > .step:nth-child(3) { grid-column:1/-1; }
+    .result-panel { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 19px; border:1px solid #f0d8ea; border-radius:15px; background:linear-gradient(110deg,#fff3fa,#f7f4ff); }
+    .result-label { display:block; color:#a73d8e; font-size:.75rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .result-hint { display:block; margin-top:3px; color:#75677d; font-size:.82rem; }
+    .result { padding:0; color:#a62d93; font-size:2.15rem; white-space:nowrap; }
+    .prediction-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 13px; color:#75677d; font-size:.85rem; }
+    .prediction-heading strong { color:#4b3c61; }
+    .bar-row { grid-template-columns:30px minmax(90px,1.2fr) minmax(120px,4fr) 72px; padding:5px 8px; border-radius:12px; transition:background .2s; }
+    .bar-row:hover { background:#faf6fc; }
+    .bar-rank { color:#a89daf; font:700 .72rem ui-monospace,monospace; }
+    .pick-badge { display:inline-block; margin-left:7px; padding:2px 6px; border-radius:999px; color:#99532e; background:#ffe8c2; font:750 .62rem system-ui,sans-serif; letter-spacing:.04em; vertical-align:1px; }
+    .bar-row.top { padding:8px 10px; margin:0; border:1px solid #ffe3bc; background:#fff8ed; }
+    .bar-row.top .bar-rank { color:#ca7a31; }
+    @media(max-width:620px) {
+      .intro::before { width:138px; right:-8px; top:150px; opacity:.33; }
+      .intro::after { width:84%; }
+      .hero-links a { padding:8px 10px; font-size:.77rem; }
+      .card { padding:19px 17px; margin:14px 0; }
+      .card h2 { line-height:1.3; }
+      .samples { gap:7px; }
+      .samples button,.presets button { padding:9px 11px; font-size:.82rem; }
+      .controls { align-items:flex-start; }
+      #calculate { width:100%; }
+      .status { margin:0; min-height:30px; }
+      .steps { grid-template-columns:1fr; }
+      .result-panel { grid-column:auto; padding:14px; }
+      .result { font-size:1.8rem; }
+      .bar-row { grid-template-columns:24px minmax(74px,1fr) minmax(55px,1.1fr) 58px; gap:6px; padding:5px 4px; }
+      .bar-token { font-size:.83rem; }
+      .track { height:10px; }
+      .percent { font-size:.8rem; }
+      .pick-badge { margin-left:3px; padding:2px 4px; font-size:.56rem; }
+      .sim-row { grid-template-columns:minmax(0,1fr) 105px auto; gap:7px; }
+      .sim-row .name,.sim-row .prob,.sim-row .remove { grid-column:auto; grid-row:auto; }
+      .sim-row input { padding:10px 9px; font-size:.88rem; }
+      .sim-row .remove { padding:9px; font-size:.78rem; }
+    }
+    @media(max-width:390px) {
+      .bar-row { grid-template-columns:22px minmax(60px,1fr) minmax(42px,.8fr) 53px; gap:4px; }
+      .bar-token { font-size:.77rem; }
+      .sim-row { grid-template-columns:minmax(0,1fr) 88px; }
+      .sim-row .name { grid-column:1; grid-row:1; }
+      .sim-row .prob { grid-column:2; grid-row:1; }
+      .sim-row .remove { grid-column:1/-1; grid-row:2; }
+      .result-hint { max-width:160px; }
+    }
+    .guide-toggle { color:#ffe7f4; border:1px solid #ffffff37; background:#ffffff12; box-shadow:none; backdrop-filter:blur(8px); }
+    .guide-toggle:hover,.guide-toggle[aria-expanded="true"] { color:#fff; background:#ffffff26; box-shadow:0 0 18px #fb6ab044; }
+    .lesson-guide { margin:-10px 0 23px; padding:20px; border:1px solid #f0d9ec; border-radius:18px; background:linear-gradient(115deg,#fff,#fff5fa); box-shadow:0 10px 28px #4023520b; }
+    .lesson-heading { display:flex; align-items:center; gap:12px; margin-bottom:15px; color:#372544; }
+    .lesson-heading strong,.lesson-heading span { display:block; }
+    .lesson-heading > div > span { margin-top:2px; color:#786d81; font-size:.85rem; }
+    .lesson-icon { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; color:#a42c82; background:#fff0f8; }
+    .lesson-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .lesson-item { display:grid; gap:6px; align-content:start; padding:13px; border:1px solid #f0e7f0; border-radius:12px; background:#fff; }
+    .lesson-item b { color:#a33a86; font-size:.76rem; letter-spacing:.04em; text-transform:uppercase; }
+    .lesson-item span { color:#6f6579; font-size:.82rem; line-height:1.45; }
+    .compare-inputs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:16px 0; }
+    .compare-inputs label { display:grid; gap:7px; color:#51435f; font-size:.86rem; font-weight:700; }
+    .compare-inputs textarea { min-height:78px; margin:0; }
+    #compare-button { margin-bottom:12px; }
+    .compare-summary { margin:14px 0; padding:13px 15px; border:1px solid #cfe9da; border-radius:12px; color:#276247; background:#f1fbf5; font-weight:650; }
+    .compare-grid { display:grid; gap:13px; margin-top:15px; }
+    .compare-card { position:relative; padding:18px; border:1px solid #eee4ef; border-radius:15px; background:#fffdfd; }
+    .compare-letter { display:grid; place-items:center; width:28px; height:28px; margin-bottom:8px; border-radius:9px; color:#a42c82; background:#fff0f8; font-size:.82rem; font-weight:800; }
+    .compare-card h3 { margin:0 0 5px; color:#41334f; font-size:1rem; overflow-wrap:anywhere; }
+    .compare-score { color:#a62d93; font-size:1.8rem; font-weight:800; letter-spacing:-.04em; }
+    .compare-surprise { margin:0 0 12px; color:#70677f; font-size:.86rem; }
+    .compare-card details { border-top:1px solid #f0e7f0; padding-top:11px; }
+    .compare-card summary { color:#a13787; font-size:.86rem; font-weight:700; cursor:pointer; }
+    .compare-card details > div { margin-top:12px; }
+    .surprise-callout { margin-top:12px; padding:11px 13px; border-left:3px solid #e77caf; border-radius:0 10px 10px 0; color:#66546a; background:#fff5fa; font-size:.87rem; }
+    .surprise-callout strong { color:#9a367d; }
+    .surprising-row { background:#fff5fa; }
+    .surprising-row td:first-child { box-shadow:inset 3px 0 #e77caf; }
+    .surprise-tag { display:inline-block; margin-left:7px; padding:2px 6px; border-radius:999px; color:#973375; background:#ffe5f2; font:750 .6rem system-ui,sans-serif; letter-spacing:.03em; vertical-align:1px; white-space:nowrap; }
+    @media(max-width:700px) {
+      .lesson-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .compare-inputs { grid-template-columns:1fr; gap:9px; }
+    }
+    @media(max-width:420px) {
+      .lesson-grid { grid-template-columns:1fr; }
+      .lesson-guide { padding:16px; }
+      .compare-card { padding:14px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <div class="eyebrow">Vice City · Neon word lab</div>
+      <h1>Perplexity Explorer</h1>
+      <p>See how a language model assigns probabilities to words, and how those probabilities become perplexity.</p>
+      <nav class="hero-links" aria-label="Jump to a section">
+        <a href="#sentence-title">✦ Analyze a sentence</a>
+        <a href="#next-title">↗ See next-word picks</a>
+        <a href="#compare-title">↔ Compare sentences</a>
+        <a href="#sim-title">◇ Try a simulation</a>
+        <button type="button" id="guide-toggle" aria-expanded="false" aria-controls="lesson-guide">＋ Guided lesson</button>
+      </nav>
+    </header>
+
+    <aside class="lesson-guide" id="lesson-guide" hidden>
+      <div class="lesson-heading"><span class="lesson-icon">✦</span><div><strong>Your quick field guide</strong><span>Four ideas to keep in mind as you explore.</span></div></div>
+      <div class="lesson-grid">
+        <div class="lesson-item"><b>01 · Tokenize</b><span>The model splits a sentence into small pieces called tokens.</span></div>
+        <div class="lesson-item"><b>02 · Predict</b><span>For each piece, it estimates a probability using the pieces before it.</span></div>
+        <div class="lesson-item"><b>03 · Measure surprise</b><span>Low probability means more surprise. The average becomes perplexity.</span></div>
+        <div class="lesson-item"><b>04 · Compare fairly</b><span>Use the same model and tokenizer when comparing sentences.</span></div>
+      </div>
+    </aside>
+
+    <section class="card" aria-labelledby="sentence-title">
+      <h2 id="sentence-title">1. Type a sentence</h2>
+      <p>Run a small language model in your browser. The model downloads the first time you calculate.</p>
+      <textarea id="sentence" aria-label="Sentence to calculate">I love Python</textarea>
+      <div class="samples" aria-label="Sample sentences">
+        <button type="button" class="selected" aria-pressed="true" data-sample="I love Python">I love Python</button>
+        <button type="button" data-sample="Python love I">Python love I</button>
+        <button type="button" data-sample="The capital of France is Paris">The capital of France is Paris</button>
+      </div>
+      <div class="controls" style="margin-top:14px">
+        <button type="button" id="calculate">Calculate perplexity</button>
+        <span class="status" id="status" role="status">Model not loaded yet</span>
+      </div>
+      <div id="model-error" class="error" role="alert" hidden></div>
+    </section>
+
+    <section class="card" aria-labelledby="model-results-title">
+      <h2 id="model-results-title">2. Probability of each token → perplexity</h2>
+      <div id="model-results" class="empty">Calculate a sentence to see the model's token probabilities.</div>
+    </section>
+
+    <section class="card" aria-labelledby="next-title">
+      <h2 id="next-title">3. What does the model predict next?</h2>
+      <div id="next-results" class="empty">The top next-token predictions will appear after calculation.</div>
+    </section>
+
+    <section class="card" aria-labelledby="compare-title">
+      <h2 id="compare-title">4. Compare two sentences</h2>
+      <p>Score both with the same model. Perplexity also depends on how the tokenizer splits the text, so compare sentences in this tool together.</p>
+      <div class="compare-inputs">
+        <label>Sentence A<textarea id="compare-a" rows="2">I love Python</textarea></label>
+        <label>Sentence B<textarea id="compare-b" rows="2">Python love I</textarea></label>
+      </div>
+      <button type="button" id="compare-button">Compare sentences</button>
+      <div id="compare-error" class="error" role="alert" hidden></div>
+      <div id="compare-summary" class="compare-summary" role="status" hidden></div>
+      <div id="compare-grid" class="compare-grid" hidden>
+        <article class="compare-card"><div class="compare-letter">A</div><h3 id="compare-a-heading"></h3><div id="compare-a-score" class="compare-score"></div><p id="compare-a-surprise" class="compare-surprise"></p><details><summary>See token breakdown</summary><div id="compare-a-details"></div></details></article>
+        <article class="compare-card"><div class="compare-letter">B</div><h3 id="compare-b-heading"></h3><div id="compare-b-score" class="compare-score"></div><p id="compare-b-surprise" class="compare-surprise"></p><details><summary>See token breakdown</summary><div id="compare-b-details"></div></details></article>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="sim-title">
+      <h2 id="sim-title">5. Try it by hand <span class="tag">Simulated, not from the model</span></h2>
+      <p>Enter a token name and its probability. The calculation updates as you type.</p>
+      <div class="presets" aria-label="Example probability sets">
+        <button type="button" class="selected" aria-pressed="true" data-preset="love">I love Python</button>
+        <button type="button" data-preset="eighths">All 1/8</button>
+        <button type="button" data-preset="surprise">One surprising word</button>
+      </div>
+      <div id="sim-rows" aria-label="Simulated tokens"></div>
+      <button type="button" id="add-token" style="margin-top:4px">+ Add token</button>
+      <div id="sim-results"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { AutoTokenizer, AutoModelForCausalLM, Tensor } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
+
+    const MODEL_ID = "Xenova/distilgpt2";
+    const MODEL_CONTEXT_LIMIT = 1024;
+    const START_TOKEN_ID = 50256;
+    const sentenceBox = document.querySelector("#sentence");
+    const calculateButton = document.querySelector("#calculate");
+    const statusLine = document.querySelector("#status");
+    const errorBox = document.querySelector("#model-error");
+    const compareButton = document.querySelector("#compare-button");
+    let inferenceRunning = false;
+    let tokenizer;
+    let model;
+
+    function setStatus(message, state = "") {
+      statusLine.textContent = message;
+      statusLine.className = `status ${state}`;
+    }
+
+    // Escape text before placing user-entered values into the results HTML.
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+    }
+
+    // Softmax after subtracting the largest value avoids overflow.
+    function softmax(logits, offset, count) {
+      let max = -Infinity;
+      for (let i = 0; i < count; i++) max = Math.max(max, logits[offset + i]);
+      const values = new Float64Array(count);
+      let total = 0;
+      for (let i = 0; i < count; i++) total += (values[i] = Math.exp(logits[offset + i] - max));
+      for (let i = 0; i < count; i++) values[i] /= total;
+      return values;
+    }
+
+    function fmt(value) {
+      if (!Number.isFinite(value)) return String(value);
+      if (value !== 0 && (Math.abs(value) >= 1e7 || Math.abs(value) < 1e-5)) return value.toExponential(4);
+      return Number(value.toPrecision(6)).toLocaleString(undefined, { maximumSignificantDigits: 6 });
+    }
+
+    // Put a small color chip around visible spaces in model tokens.
+    function formatToken(name) {
+      return escapeHtml(name).replaceAll("␣", '<span class="inline-space">␣</span>');
+    }
+
+    // Find the average surprise and the single most surprising token.
+    function getMetrics(rows) {
+      const surpriseNats = rows.map(row => -Math.log(row.p));
+      const averageNats = surpriseNats.reduce((sum, value) => sum + value, 0) / rows.length;
+      const worstIndex = surpriseNats.indexOf(Math.max(...surpriseNats));
+      return {
+        perplexity: Math.exp(averageNats),
+        averageBits: averageNats / Math.LN2,
+        worstIndex,
+        worstBits: surpriseNats[worstIndex] / Math.LN2
+      };
+    }
+
+    // Render token probabilities, surprise, and the three calculation steps.
+    function renderCalculation(rows, target) {
+      if (!rows.length) {
+        target.innerHTML = '<div class="empty">Add at least one token with a probability greater than 0.</div>';
+        return null;
+      }
+      const valid = rows.every(row => Number.isFinite(row.p) && row.p > 0 && row.p <= 1);
+      const metrics = valid ? getMetrics(rows) : null;
+      const tableRows = rows.map((row, index) => {
+        const isSurprising = metrics && index === metrics.worstIndex;
+        const surpriseBits = row.p > 0 ? -Math.log2(row.p) : NaN;
+        return `<tr class="${isSurprising ? "surprising-row" : ""}"><td>${index + 1}</td><td><code class="token">${formatToken(row.name)}</code>${isSurprising ? '<span class="surprise-tag">BIGGEST SURPRISE</span>' : ""}</td><td class="num">${fmt(row.p)}</td><td class="num">${fmt(1 / row.p)}</td><td class="num">${fmt(surpriseBits)}</td></tr>`;
+      }).join("");
+      const tableHead = '<thead><tr><th>#</th><th>Token</th><th class="num">Probability P</th><th class="num">1/P</th><th class="num">Surprise (bits)</th></tr></thead>';
+      if (!valid) {
+        target.innerHTML = `<div class="table-wrap"><table>${tableHead}<tbody>${tableRows}</tbody></table></div><div class="error">Each probability must be greater than 0 and at most 1.</div>`;
+        return null;
+      }
+      const productLog = metrics.averageBits * rows.length * Math.LN2;
+      const product = productLog < 700 ? fmt(Math.exp(productLog)) : `e^${fmt(productLog)}`;
+      const multiplication = rows.map(row => fmt(1 / row.p)).join(" × ");
+      const mostSurprising = rows[metrics.worstIndex];
+      target.innerHTML = `<div class="table-wrap"><table>${tableHead}<tbody>${tableRows}</tbody></table></div>
+        <div class="token-note"><span class="space-mark">SPACE</span><span>In a token, ␣ marks a leading space, as in ␣love.</span></div>
+        <div class="surprise-callout"><strong>Biggest surprise:</strong> <code class="token">${formatToken(mostSurprising.name)}</code> had the lowest probability and pushes the score up the most (${fmt(metrics.worstBits)} bits).</div>
+        <div class="steps"><div class="step"><strong>Step 1:</strong> Multiply all the 1/P values: ${multiplication} = ${product}</div>
+        <div class="step"><strong>Step 2:</strong> N = ${rows.length} token${rows.length === 1 ? "" : "s"}.</div>
+        <div class="step"><strong>Step 3:</strong> Perplexity = (${product})<sup>1/${rows.length}</sup></div>
+        <div class="result-panel"><div><span class="result-label">Perplexity score</span><span class="result-hint">Average surprise: ${fmt(metrics.averageBits)} bits per token · lower is less surprising.</span></div><div class="result" aria-label="Perplexity ${metrics.perplexity.toFixed(2)}">${metrics.perplexity.toFixed(2)}</div></div></div>`;
+      return metrics;
+    }
+
+    async function loadTokenizer() {
+      if (tokenizer) return;
+      setStatus("Downloading the model…", "loading");
+      tokenizer = await AutoTokenizer.from_pretrained(MODEL_ID);
+    }
+
+    async function loadModel() {
+      if (model) return;
+      await loadTokenizer();
+      setStatus("Downloading the model…", "loading");
+      model = await AutoModelForCausalLM.from_pretrained(MODEL_ID, { dtype: "q8" });
+      setStatus("Model ready", "ready");
+    }
+
+    function encodeSentence(sentence) {
+      const ids = Array.from(tokenizer.encode(sentence));
+      if (!ids.length) throw new Error("This sentence did not produce any tokens. Try another sentence.");
+      if (ids.length + 1 > MODEL_CONTEXT_LIMIT) {
+        throw new RangeError(`This sentence uses ${ids.length} text tokens. The model limit is ${MODEL_CONTEXT_LIMIT - 1} text tokens plus its start marker. Shorten it and try again.`);
+      }
+      return ids;
+    }
+
+    // Score one sentence and keep only the rows and eight next-token choices we need.
+    async function scoreSentence(sentence) {
+      await loadTokenizer();
+      const realIds = encodeSentence(sentence);
+      await loadModel();
+      const ids = [START_TOKEN_ID, ...realIds];
+      const shape = [1, ids.length];
+      const input = new Tensor("int64", BigInt64Array.from(ids, BigInt), shape);
+      // Every position is real text, so each attention-mask value is 1.
+      const attentionMask = new Tensor("int64", BigInt64Array.from(ids, () => 1n), shape);
+      const positionIds = new Tensor("int64", BigInt64Array.from(ids, (_, index) => BigInt(index)), shape);
+      const output = await model({ input_ids: input, attention_mask: attentionMask, position_ids: positionIds });
+      const logits = output.logits.data;
+      const vocabSize = output.logits.dims[2];
+      const rows = realIds.map((id, index) => {
+        const probabilities = softmax(logits, index * vocabSize, vocabSize);
+        return { name: tokenizer.decode([id]).replaceAll(" ", "␣"), p: probabilities[id] };
+      });
+
+      // The final position predicts the next token after the full sentence.
+      const nextProbabilities = softmax(logits, (ids.length - 1) * vocabSize, vocabSize);
+      const next = Array.from(nextProbabilities, (p, id) => ({ p, id }))
+        .sort((a, b) => b.p - a.p).slice(0, 8)
+        .map(item => ({ ...item, token: tokenizer.decode([item.id]).replaceAll(" ", "␣") || "(empty token)" }));
+      return { rows, next };
+    }
+
+    function setInferenceBusy(busy) {
+      calculateButton.disabled = busy;
+      compareButton.disabled = busy;
+      document.querySelectorAll("[data-sample]").forEach(button => { button.disabled = busy; });
+    }
+
+    async function calculate() {
+      if (inferenceRunning) return;
+      errorBox.hidden = true;
+      const sentence = sentenceBox.value.trim();
+      if (!sentence) {
+        errorBox.textContent = "Type a sentence before calculating.";
+        errorBox.hidden = false;
+        return;
+      }
+      inferenceRunning = true;
+      setInferenceBusy(true);
+      document.querySelector("#model-results").innerHTML = '<div class="empty">Calculating token probabilities…</div>';
+      document.querySelector("#next-results").innerHTML = '<div class="empty">Finding likely next tokens…</div>';
+      try {
+        const result = await scoreSentence(sentence);
+        renderCalculation(result.rows, document.querySelector("#model-results"));
+        document.querySelector("#next-results").innerHTML = `<div class="prediction-heading"><strong>Most likely continuations</strong><span>Ranked by probability</span></div><div class="bars">${result.next.map((item, index) => {
+          return `<div class="bar-row ${index === 0 ? "top" : ""}"><div class="bar-rank">${String(index + 1).padStart(2, "0")}</div><div class="bar-token"><code class="token">${formatToken(item.token)}</code>${index === 0 ? '<span class="pick-badge">TOP</span>' : ""}</div><div class="track"><div class="fill" style="width:${(item.p * 100).toFixed(3)}%"></div></div><div class="percent">${(item.p * 100).toFixed(2)}%</div></div>`;
+        }).join("")}</div>`;
+        setStatus("Model ready", "ready");
+      } catch (error) {
+        if (error instanceof RangeError) setStatus("Sentence exceeds model limit", "error-state");
+        else setStatus(model && tokenizer ? "Model ready" : "Model unavailable", model && tokenizer ? "ready" : "error-state");
+        errorBox.textContent = error instanceof RangeError ? error.message : `Could not load or run the model: ${error.message || error}. Check your internet connection and try again.`;
+        errorBox.hidden = false;
+        document.querySelector("#model-results").innerHTML = '<div class="empty">No token probabilities are available for this sentence.</div>';
+        document.querySelector("#next-results").innerHTML = '<div class="empty">No next-token predictions are available for this sentence.</div>';
+      } finally {
+        inferenceRunning = false;
+        setInferenceBusy(false);
+      }
+    }
+
+    async function compareSentences() {
+      if (inferenceRunning) return;
+      const sentenceA = document.querySelector("#compare-a").value.trim();
+      const sentenceB = document.querySelector("#compare-b").value.trim();
+      const compareError = document.querySelector("#compare-error");
+      compareError.hidden = true;
+      document.querySelector("#compare-summary").hidden = true;
+      document.querySelector("#compare-grid").hidden = true;
+      if (!sentenceA || !sentenceB) {
+        compareError.textContent = "Enter a sentence in both boxes before comparing.";
+        compareError.hidden = false;
+        return;
+      }
+
+      inferenceRunning = true;
+      setInferenceBusy(true);
+      setStatus("Scoring both sentences…", "loading");
+      try {
+        const resultA = await scoreSentence(sentenceA);
+        const resultB = await scoreSentence(sentenceB);
+        const metricsA = getMetrics(resultA.rows);
+        const metricsB = getMetrics(resultB.rows);
+
+        document.querySelector("#compare-a-heading").textContent = sentenceA;
+        document.querySelector("#compare-b-heading").textContent = sentenceB;
+        document.querySelector("#compare-a-score").textContent = metricsA.perplexity.toFixed(2);
+        document.querySelector("#compare-b-score").textContent = metricsB.perplexity.toFixed(2);
+        document.querySelector("#compare-a-surprise").textContent = `Most surprising token: ${resultA.rows[metricsA.worstIndex].name} · ${fmt(metricsA.worstBits)} bits`;
+        document.querySelector("#compare-b-surprise").textContent = `Most surprising token: ${resultB.rows[metricsB.worstIndex].name} · ${fmt(metricsB.worstBits)} bits`;
+        renderCalculation(resultA.rows, document.querySelector("#compare-a-details"));
+        renderCalculation(resultB.rows, document.querySelector("#compare-b-details"));
+
+        const summary = document.querySelector("#compare-summary");
+        if (Math.abs(metricsA.perplexity - metricsB.perplexity) < 0.005) {
+          summary.textContent = `The model scored these about the same (${metricsA.perplexity.toFixed(2)} and ${metricsB.perplexity.toFixed(2)}).`;
+        } else {
+          const winner = metricsA.perplexity < metricsB.perplexity ? "A" : "B";
+          const low = Math.min(metricsA.perplexity, metricsB.perplexity).toFixed(2);
+          const high = Math.max(metricsA.perplexity, metricsB.perplexity).toFixed(2);
+          summary.textContent = `Sentence ${winner} is less surprising to this model (${low} vs ${high}).`;
+        }
+        summary.hidden = false;
+        document.querySelector("#compare-grid").hidden = false;
+        setStatus("Model ready", "ready");
+      } catch (error) {
+        compareError.textContent = error instanceof RangeError ? error.message : `Could not compare these sentences: ${error.message || error}. Check your internet connection and try again.`;
+        compareError.hidden = false;
+        if (error instanceof RangeError) setStatus("Sentence exceeds model limit", "error-state");
+        else setStatus(model && tokenizer ? "Model ready" : "Model unavailable", model && tokenizer ? "ready" : "error-state");
+      } finally {
+        inferenceRunning = false;
+        setInferenceBusy(false);
+      }
+    }
+
+    calculateButton.addEventListener("click", calculate);
+    compareButton.addEventListener("click", compareSentences);
+    document.querySelector("#guide-toggle").addEventListener("click", event => {
+      const guide = document.querySelector("#lesson-guide");
+      const isOpen = event.currentTarget.getAttribute("aria-expanded") === "true";
+      event.currentTarget.setAttribute("aria-expanded", String(!isOpen));
+      event.currentTarget.textContent = isOpen ? "＋ Guided lesson" : "− Hide lesson guide";
+      guide.hidden = isOpen;
+    });
+    document.querySelectorAll("[data-sample]").forEach(button => button.addEventListener("click", () => {
+      document.querySelectorAll("[data-sample]").forEach(sample => {
+        const selected = sample === button;
+        sample.classList.toggle("selected", selected);
+        sample.setAttribute("aria-pressed", String(selected));
+      });
+      sentenceBox.value = button.dataset.sample;
+      calculate();
+    }));
+
+    const simRows = document.querySelector("#sim-rows");
+    function addSimRow(name = "", probability = "") {
+      const row = document.createElement("div");
+      row.className = "sim-row";
+      row.innerHTML = `<input class="name" aria-label="Token name" placeholder="Token name" value="${escapeHtml(name)}"><input class="prob" aria-label="Token probability" type="number" min="0.000001" max="1" step="any" placeholder="Probability (0–1)" value="${escapeHtml(probability)}"><button class="remove" type="button">Remove</button>`;
+      row.querySelectorAll("input").forEach(input => input.addEventListener("input", updateSim));
+      row.querySelector(".remove").addEventListener("click", () => { row.remove(); updateSim(); });
+      simRows.append(row);
+      updateSim();
+    }
+    function updateSim() {
+      const rows = Array.from(simRows.querySelectorAll(".sim-row")).map(row => {
+        const name = row.querySelector(".name").value;
+        const probability = row.querySelector(".prob").value;
+        return { name: name || "(unnamed)", p: probability === "" ? NaN : Number(probability), blank: !name && probability === "" };
+      }).filter(row => !row.blank);
+      renderCalculation(rows, document.querySelector("#sim-results"));
+    }
+    document.querySelector("#add-token").addEventListener("click", () => addSimRow());
+    document.querySelectorAll("[data-preset]").forEach(button => button.addEventListener("click", () => {
+      document.querySelectorAll("[data-preset]").forEach(preset => {
+        const selected = preset === button;
+        preset.classList.toggle("selected", selected);
+        preset.setAttribute("aria-pressed", String(selected));
+      });
+      const presets = {
+        love: [["I", 0.5], ["love", 0.8], ["Python", 0.2]],
+        eighths: Array.from({ length: 8 }, (_, i) => [`Token ${i + 1}`, 0.125]),
+        surprise: [["word 1", 0.9], ["word 2", 0.9], ["word 3", 0.9], ["surprise", 0.01]]
+      };
+      simRows.replaceChildren();
+      presets[button.dataset.preset].forEach(([name, probability]) => addSimRow(name, probability));
+    }));
+    // Start with the first hand-calculation example ready to explore.
+    document.querySelector('[data-preset="love"]').click();
+  </script>
+</body>
+</html>
